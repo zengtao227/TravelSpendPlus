@@ -17,24 +17,21 @@
 
 ## Current State
 
-- [!44806](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/44806) is open awaiting F-Droid maintainers' merge. Its header is green with official-project pipeline `3097542009` for the rebased head. The original `waiting-on-response` label remains, and the requested change, CI evidence and permission explanation are present in the description. The author has no upstream merge permission.
-- The F-Droid active catalog currently returns HTTP 404 for `com.zengtao.travelspendplus`.
-- The final recipe is `candidate-sdk-pin-canonical.yml` in `/private/tmp/travelspend-fdroid.lvdHc8`, SHA-256 `d4be967ca83c41d88f0794e39074f9c21cecb3862dd5fae47571660a90a20904`. The remote file matches byte-for-byte. The fork adds only the app's metadata file compared with upstream.
-- The task directory contains the build log `linux-postrelease-1.1.7.log`, earlier logs, the MR draft and `preflight-evidence.md`. Official validation used the disposable NAS container `travelspend-fdroid-20261121` and image digest `sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac`.
-
-- Unreleased on `main` since 2026-12-23: fixes for stale exchange rates after a currency switch, unusable "mark as spent" amounts, duplicate or lost photos, partial backup imports, scroll position resets and clipped budgets. All 318 tests pass. The version stays `1.1.7+25` with no new tag while !44806 is pending.
+- [GitHub release v1.1.8](https://github.com/zengtao227/TravelSpendPlus/releases/tag/v1.1.8) was published on 2026-12-23. The tag resolves to `ba20b140b59842349e0e0f5168006a1357b907d1` on GitHub and GitLab. All 319 tests passed. The APKs were built with the F-Droid Linux image and signed with the existing public key.
+- [!44806](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/44806) is open. Its recipe was updated from 1.1.7 to 1.1.8 (codes 261, 262, 263) at head `9dc5c00cc0c401f4216dcd554218402ff1964a47`. The [fork pipeline](https://gitlab.com/zengtao227/fdroiddata/-/pipelines/3240380720) passed all 9 jobs, with three reproducible-build matches.
+- The `waiting-on-response` label was still set. The November update never answered linsui's 2026-09-15 request in the discussion. A reply was posted there on 2026-12-23. The author can't merge upstream.
+- The F-Droid catalog still returns HTTP 404 for `com.zengtao.travelspendplus` (checked 2026-12-23).
+- Daily budget rule, decided 2026-12-23: remaining budget divided by days left including today. Today's spending counts immediately.
 
 ## Next Steps
 
-1. F-Droid maintainers review and merge !44806. If they request changes, work from the current rebased MR branch.
-2. Verify the official catalog and APK after the publish cycle. Only then use the F-Droid package URL as the app's download link.
-
-3. After !44806 is merged, release the unreleased fixes as a new version.
-4. The owner still has to decide how the daily remaining budget should be calculated. It was left unchanged.
+1. Wait for the F-Droid maintainers. Answer review comments in the discussion, not only in the description.
+2. After the merge, verify the official catalog and APK. Only then use the F-Droid package URL as the app's download link.
+3. Install `releases/1.1.8/TravelSpendPlus-1.1.8-legacy-update-4102.apk` over the old app on the owner's phone. The public APKs use a different signature and can't update it.
 
 ## Key Decisions
 
-- Keep the public signing identity and reserve the existing `v1.1.6` tag and release assets. Use version codes `251`, `252` and `253` for the three public `v1.1.7` packages.
+- Keep the public signing identity and reserve the existing `v1.1.6` tag and release assets. Version codes are `base*10+1..3`; `v1.1.8` uses `261`, `262` and `263`.
 - Use the standard F-Droid source directory to keep the Flutter native build paths stable. Each recipe block builds the same set of targets and chooses the output for its specified architecture.
 - GitHub is canonical. The application mirror is updated by its existing workflow. The original MR branch carries only the app's F-Droid metadata.
 

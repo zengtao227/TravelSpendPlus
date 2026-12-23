@@ -2,6 +2,15 @@
 
 All retained signed APKs live in `releases/<version>/` in this project. Version directories are ignored by Git; distribute APKs through GitHub Release assets instead of committing binaries.
 
+## Version 1.1.8
+
+- `1.1.8/TravelSpendPlus-1.1.8-legacy-update-4102.apk`: update for the legacy-signed Samsung phone, built with `--build-number=410`. Install it over the old app to keep its data. An in-place update from 4092 was tested on an emulator.
+- `1.1.8/TravelSpendPlus-1.1.8+261.apk`: public release, armeabi-v7a.
+- `1.1.8/TravelSpendPlus-1.1.8+262.apk`: public release, arm64-v8a.
+- `1.1.8/TravelSpendPlus-1.1.8+263.apk`: public release, x86_64.
+
+GitHub assets: https://github.com/zengtao227/TravelSpendPlus/releases/tag/v1.1.8
+
 ## Version 1.1.6
 
 - `1.1.6/TravelSpendPlus-1.1.6-legacy-update-4092.apk`: compatible update for the existing legacy-signed Samsung phone. Install over the old app to retain its data. This signing identity differs from the public release identity.
