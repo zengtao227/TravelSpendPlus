@@ -114,18 +114,25 @@ void main() {
     expect(daily!.major, closeTo(50.00, 0.01)); // planned hotel excluded, same as the base example
   });
 
-  test('an actual expense dated today (even with a time component) is still '
-      'excluded from usedSoFar, matching the "today hasn\'t posted yet this '
-      'morning" rule', () {
+  test('money spent today reduces the daily budget right away', () {
     final trip = makeTenDayTrip();
-    final actualToday = actualExpense(300.00, DateTime(2026, 1, 7, 14, 30));
+    final actualToday = actualExpense(100.00, DateTime(2026, 1, 7, 14, 30));
     final expenses = [actualExpense(800.00, DateTime(2026, 1, 3)), actualToday];
     final daily = BudgetCalculator.remainingDailyBudget(
       trip: trip,
       expenses: expenses,
-      asOf: DateTime(2026, 1, 7),
+      asOf: DateTime(2026, 1, 7, 20),
     );
-    expect(daily!.major, closeTo(50.00, 0.01)); // unchanged: today's actual not counted yet
+    expect(daily!.major, closeTo(25.00, 0.01)); // (1000 - 800 - 100) / 4 days
+  });
+
+  test('marking a planned expense dated today as spent leaves the daily budget unchanged', () {
+    final trip = makeTenDayTrip();
+    final spent = actualExpense(100.00, DateTime(2026, 1, 7));
+    Money? dailyWith(Expense e) => BudgetCalculator.remainingDailyBudget(
+        trip: trip, expenses: [e], asOf: DateTime(2026, 1, 7));
+
+    expect(dailyWith(spent.copyWith(status: ExpenseStatus.planned)), dailyWith(spent));
   });
 
   test('a planned expense marked as actual with a future date still counts '
