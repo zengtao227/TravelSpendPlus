@@ -1,3 +1,4 @@
+import 'package:travelspendplus/ui/trip_detail_screen.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -389,5 +390,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(tester.getBottomRight(find.text('EUR 5,000.00')).dx, lessThanOrEqualTo(328));
+  });
+
+  testWidgets('returning from a trip keeps the scroll position', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (var i = 0; i < 15; i++) {
+      await repo.createTrip(Trip(
+        id: '$i',
+        name: 'Trip $i',
+        startDate: DateTime(2026, 1, 1 + i),
+        endDate: DateTime(2026, 1, 5 + i),
+        homeCurrency: 'EUR',
+        totalBudget: Money.fromMajor(5000, 'EUR'),
+        participants: [Participant(id: 'p$i', name: 'Me')],
+      ));
+    }
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    double offset() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+    final before = offset();
+    expect(before, greaterThan(0));
+
+    await tester.tap(find.textContaining('Trip ').hitTestable().first);
+    await tester.pumpAndSettle();
+    expect(find.byType(TripDetailScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TripDetailScreen), findsNothing);
+    expect(offset(), before);
   });
 }

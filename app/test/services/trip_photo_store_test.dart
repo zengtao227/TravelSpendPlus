@@ -96,4 +96,14 @@ void main() {
     await expectLater(TripPhotoStore.saveFromPath('x', file.path), throwsFormatException);
     expect(await TripPhotoStore.hasPhoto('x'), isFalse);
   });
+
+  test('a sideways photo small enough to skip resizing still displays upright', () async {
+    final source = img.Image(width: 40, height: 20)..exif.imageIfd.orientation = 6;
+    final file = File('${tempDir.path}/sideways.jpg');
+    await file.writeAsBytes(img.encodeJpg(source));
+    await TripPhotoStore.saveFromPath('x', file.path);
+    final stored = img.decodeImage(await (await TripPhotoStore.photoFile('x')).readAsBytes())!;
+    final shown = img.bakeOrientation(stored);
+    expect((shown.width, shown.height), (20, 40));
+  });
 }

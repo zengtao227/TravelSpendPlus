@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+import 'package:travelspendplus/services/trip_photo_store.dart';
+import '../test_helpers/fake_path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:travelspendplus/l10n/app_localizations.dart';
@@ -225,5 +230,52 @@ void main() {
 
     expect(find.byIcon(Icons.add_a_photo_outlined), findsOneWidget);
     expect(find.byKey(const Key('removeTripPhotoButton')), findsNothing);
+  });
+
+  testWidgets('a photo that cannot be stored creates no trip, and retrying creates only one',
+      (tester) async {
+    late Directory dir;
+    late String path;
+    await tester.runAsync(() async {
+      dir = await Directory.systemTemp.createTemp('create_trip_photo_test');
+      path = '${dir.path}/photo.jpg';
+      await File(path).writeAsString('not an image');
+    });
+    addTearDown(() => dir.deleteSync(recursive: true));
+    FakePathProviderPlatform.install(dir.path);
+    TripPhotoStore.resetForTesting();
+    addTearDown(TripPhotoStore.resetForTesting);
+
+    await tester.pumpWidget(
+        wrap(CreateTripScreen(repository: repo, pickImage: () async => XFile(path))));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('tripNameField')), 'Trip');
+    await tester.tap(find.byKey(const Key('trackBudgetSwitch')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('tripBudgetField')), '1234,50');
+    await tester.tap(find.byKey(const Key('tripPhotoPicker')));
+    await tester.pump();
+    tester.takeException(); // the preview can't decode the fake image either
+
+    Future<void> tapSave({int times = 1}) => tester.runAsync(() async {
+          for (var i = 0; i < times; i++) {
+            await tester.tap(find.byKey(const Key('saveTripButton')), warnIfMissed: false);
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          await tester.pump();
+        });
+
+    await tapSave();
+    tester.takeException();
+    expect(find.text("Couldn't save this photo. Choose another one or remove it."), findsOneWidget);
+    expect(await repo.getAllTrips(), isEmpty);
+
+    await tester.runAsync(
+        () => File(path).writeAsBytes(img.encodeJpg(img.Image(width: 40, height: 20))));
+    await tapSave(times: 2);
+    final trip = (await repo.getAllTrips()).single;
+    expect(trip.totalBudget, Money.fromMajor(1234.5, 'EUR'));
+    await tester.runAsync(() async => expect(await TripPhotoStore.hasPhoto(trip.id), isTrue));
+    await tester.pumpAndSettle();
   });
 }
