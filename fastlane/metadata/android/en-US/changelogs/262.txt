@@ -1,0 +1,7 @@
+- Daily budget remaining now drops as soon as you record today's spending.
+- Switching currency clears the old exchange rate, and the converted amount is shown before saving.
+- Expenses saved with a wrong rate can be recalculated at the trip's current rate.
+- Mark as spent rejects invalid amounts. Decimal commas are accepted.
+- HEIC photos work, and a failed photo no longer creates duplicates.
+- A failed backup import leaves no partial data.
+- Lists keep their scroll position.
