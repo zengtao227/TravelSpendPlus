@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'package:travelspendplus/l10n/app_localizations.dart';
@@ -65,9 +66,13 @@ class _CategorySettingsScreenState extends State<CategorySettingsScreen> {
     return _CategoryData(settings: settings, keys: keys);
   }
 
-  void _refresh() {
+  // Loads first and only then swaps the data in, already completed: a pending
+  // future would replace the list with a spinner and lose the scroll position.
+  Future<void> _refresh() async {
+    final data = await _load();
+    if (!mounted) return;
     setState(() {
-      _future = _load();
+      _future = SynchronousFuture(data);
     });
   }
 

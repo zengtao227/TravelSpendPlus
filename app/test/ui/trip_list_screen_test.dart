@@ -352,4 +352,42 @@ void main() {
 
     expect(find.text('This file couldn\'t be read as a TravelSpendPlus backup'), findsOneWidget);
   });
+
+  testWidgets('large totals and the budget stay inside the card on a phone', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const me = Participant(id: 'p1', name: 'Me');
+    await repo.createTrip(Trip(
+      id: 't1',
+      name: 'Trip',
+      startDate: DateTime(2026, 1, 1),
+      endDate: DateTime(2026, 1, 5),
+      homeCurrency: 'EUR',
+      totalBudget: Money.fromMajor(5000, 'EUR'),
+      participants: const [me],
+    ));
+    for (final status in ExpenseStatus.values) {
+      await repo.addExpense(Expense(
+        id: status.name,
+        tripId: 't1',
+        category: 'food',
+        amount: Money.fromMajor(2345.67, 'EUR'),
+        amountInHomeCurrency: Money.fromMajor(2345.67, 'EUR'),
+        description: '',
+        date: DateTime(2026, 1, 1),
+        endDate: DateTime(2026, 1, 1),
+        location: '',
+        status: status,
+        includeInSplit: true,
+        paidBy: me,
+        paidFor: const [me],
+      ));
+    }
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.getBottomRight(find.text('EUR 5,000.00')).dx, lessThanOrEqualTo(328));
+  });
 }

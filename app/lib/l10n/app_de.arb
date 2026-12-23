@@ -164,5 +164,7 @@
   "pickupTime": "Abholzeit",
   "returnTime": "Rückgabezeit",
   "errorRentalReturnTime": "Die Rückgabe muss nach der Abholung liegen.",
-  "rentalDays": "Mietwagen: {count} Tag(e)"
+  "rentalDays": "Mietwagen: {count} Tag(e)",
+  "errorPhotoSaveFailed": "Dieses Foto konnte nicht gespeichert werden. Bitte ein anderes wählen oder entfernen.",
+  "recalculateAtTripRate": "Mit aktuellem Reisekurs neu berechnen ({rate})"
 }

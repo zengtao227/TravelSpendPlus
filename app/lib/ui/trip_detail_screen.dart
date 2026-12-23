@@ -1,6 +1,7 @@
 // app/lib/ui/trip_detail_screen.dart
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:travelspendplus/l10n/app_localizations.dart';
@@ -82,6 +83,61 @@ class _ExpenseLeadingAvatar extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// Asks for the amount actually spent; pops with it, or null when cancelled.
+/// Owns its controller so it's disposed with the dialog's own Element, after
+/// the closing transition (see _AddCategoryDialog in add_expense_screen.dart).
+class _MarkAsSpentDialog extends StatefulWidget {
+  final Money estimate;
+  const _MarkAsSpentDialog({required this.estimate});
+
+  @override
+  State<_MarkAsSpentDialog> createState() => _MarkAsSpentDialogState();
+}
+
+class _MarkAsSpentDialogState extends State<_MarkAsSpentDialog> {
+  late final _controller = TextEditingController(text: widget.estimate.major.toString());
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final amount = parseAmountInput(context, _controller.text);
+    if (amount == null || amount <= 0) {
+      setState(() => _error = AppLocalizations.of(context)!.errorPositiveAmount);
+      return;
+    }
+    Navigator.pop(context, Money.fromMajor(amount, widget.estimate.currencyCode));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(l10n.markAsSpent),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.markAsSpentPrompt),
+          TextField(
+            key: const Key('actualAmountField'),
+            controller: _controller,
+            decoration: InputDecoration(errorText: _error),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        TextButton(onPressed: _confirm, child: Text(l10n.confirm)),
+      ],
     );
   }
 }
@@ -188,52 +244,24 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   // entry relative to the *new* home currency, and CurrencyConverter.convert
   // throws in that case. Matches the design spec's own rule that the
   // currency switch is view-only and resets on navigating away.
-  void _refresh() => setState(() {
-    _future = _load();
-    _viewCurrency = null;
-  });
+  //
+  // Loads first and only then swaps the data in, already completed: a pending
+  // future would replace the list with a spinner and lose the scroll position.
+  Future<void> _refresh() async {
+    final data = await _load();
+    if (!mounted) return;
+    setState(() {
+      _future = SynchronousFuture(data);
+      _viewCurrency = null;
+    });
+  }
 
   Future<void> _markAsSpent(Expense expense) async {
-    final l10n = AppLocalizations.of(context)!;
-    final controller = TextEditingController(
-      text: expense.amount.major.toString(),
-    );
-    final confirmed = await showDialog<bool>(
+    final newAmount = await showDialog<Money>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.markAsSpent),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(l10n.markAsSpentPrompt),
-            TextField(
-              controller: controller,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n.confirm),
-          ),
-        ],
-      ),
+      builder: (context) => _MarkAsSpentDialog(estimate: expense.amount),
     );
-    final enteredText = controller.text;
-    controller.dispose();
-    if (confirmed != true) return;
-    final newAmountMajor = double.tryParse(enteredText) ?? expense.amount.major;
-    final newAmount = Money.fromMajor(
-      newAmountMajor,
-      expense.amount.currencyCode,
-    );
+    if (newAmount == null) return;
     final ratio = expense.amount.minorUnits == 0
         ? 1.0
         : newAmount.minorUnits / expense.amount.minorUnits;

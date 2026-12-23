@@ -873,6 +873,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rental: {count} day(s)'**
   String rentalDays(int count);
+
+  /// No description provided for @errorPhotoSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save this photo. Choose another one or remove it.'**
+  String get errorPhotoSaveFailed;
+
+  /// No description provided for @recalculateAtTripRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Recalculate at the trip\'s current rate ({rate})'**
+  String recalculateAtTripRate(String rate);
 }
 
 class _AppLocalizationsDelegate

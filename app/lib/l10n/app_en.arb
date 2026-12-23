@@ -198,5 +198,8 @@
         "type": "int"
       }
     }
-  }
+  },
+  "errorPhotoSaveFailed": "Couldn't save this photo. Choose another one or remove it.",
+  "recalculateAtTripRate": "Recalculate at the trip's current rate ({rate})",
+  "@recalculateAtTripRate": {"placeholders": {"rate": {"type": "String"}}}
 }

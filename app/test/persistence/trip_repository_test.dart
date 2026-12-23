@@ -1351,4 +1351,40 @@ void main() {
       );
     });
   });
+
+  test('a failed import leaves no rows or photos behind, so it can be retried', () async {
+    final dir = await Directory.systemTemp.createTemp('failed_import_test');
+    addTearDown(() => dir.delete(recursive: true));
+    FakePathProviderPlatform.install(dir.path);
+    TripPhotoStore.resetForTesting();
+    ExpensePhotoStore.resetForTesting();
+    Map<String, dynamic> backup({required String secondPhoto}) => backupToJson([
+          for (final (id, photo) in [('a', 'AAAA'), ('b', secondPhoto)])
+            TripBundle(
+              trip: Trip(
+                id: id,
+                name: id,
+                startDate: DateTime.utc(2026, 1, 1),
+                endDate: DateTime.utc(2026, 1, 2),
+                homeCurrency: 'EUR',
+                totalBudget: const Money(minorUnits: 0, currencyCode: 'EUR'),
+                participants: [Participant(id: 'p-$id', name: 'Me')],
+              ),
+              expenses: const [],
+              exchangeRates: const [],
+              photoBase64: photo,
+            ),
+        ]);
+    final target = AppDatabase.memory();
+    addTearDown(target.close);
+    final targetRepo = TripRepository(target);
+
+    await expectLater(
+        targetRepo.importAllTripsFromJson(backup(secondPhoto: '%broken%')), throwsFormatException);
+    expect(await targetRepo.getAllTrips(), isEmpty);
+    expect(await TripPhotoStore.hasPhoto('a'), isFalse);
+
+    expect(await targetRepo.importAllTripsFromJson(backup(secondPhoto: 'AAAA')), 2);
+    expect(await TripPhotoStore.hasPhoto('b'), isTrue);
+  });
 }

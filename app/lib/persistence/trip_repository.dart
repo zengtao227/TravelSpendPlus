@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 
 import '../domain/backup.dart';
@@ -546,29 +548,48 @@ class TripRepository {
   /// database (see the design spec: this app doesn't support merging a
   /// backup into existing data). Returns the number of trips imported, for
   /// a UI success message.
+  ///
+  /// All or nothing: a failure part-way leaves neither rows nor photo files
+  /// behind, so the same (or another) backup can simply be tried again.
   Future<int> importAllTripsFromJson(Map<String, dynamic> json) async {
     final bundles = backupFromJson(json); // throws UnsupportedBackupVersionException if too new
-    for (final bundle in bundles) {
-      await createTrip(bundle.trip);
-      if (bundle.photoBase64 != null) {
-        await TripPhotoStore.writeBase64(bundle.trip.id, bundle.photoBase64!);
-      }
-      for (final rate in bundle.exchangeRates) {
-        await setExchangeRate(bundle.trip.id, rate);
-      }
-      for (final name in bundle.customCategories) {
-        await addCustomCategory(bundle.trip.id, name);
-      }
-      for (final setting in bundle.categorySettings) {
-        await saveCategorySetting(bundle.trip.id, setting);
-      }
-      for (final expense in bundle.expenses) {
-        await addExpense(expense);
-        final photo = bundle.expensePhotosBase64[expense.id];
-        if (photo != null) {
-          await ExpensePhotoStore.writeBase64(expense.id, photo);
+    final writtenPhotos = <File>[];
+    try {
+      await _db.transaction(() async {
+        for (final bundle in bundles) {
+          await createTrip(bundle.trip);
+          for (final rate in bundle.exchangeRates) {
+            await setExchangeRate(bundle.trip.id, rate);
+          }
+          for (final name in bundle.customCategories) {
+            await addCustomCategory(bundle.trip.id, name);
+          }
+          for (final setting in bundle.categorySettings) {
+            await saveCategorySetting(bundle.trip.id, setting);
+          }
+          for (final expense in bundle.expenses) {
+            await addExpense(expense);
+          }
         }
+        // Photos go last: by now every id has passed its primary-key check, so
+        // these files are new and safe to delete again if anything fails.
+        for (final bundle in bundles) {
+          final tripPhoto = bundle.photoBase64;
+          if (tripPhoto != null) {
+            writtenPhotos.add(await TripPhotoStore.photoFile(bundle.trip.id));
+            await TripPhotoStore.writeBase64(bundle.trip.id, tripPhoto);
+          }
+          for (final MapEntry(key: expenseId, value: photo) in bundle.expensePhotosBase64.entries) {
+            writtenPhotos.add(await ExpensePhotoStore.photoFile(expenseId));
+            await ExpensePhotoStore.writeBase64(expenseId, photo);
+          }
+        }
+      });
+    } catch (_) {
+      for (final file in writtenPhotos) {
+        if (await file.exists()) await file.delete();
       }
+      rethrow;
     }
     return bundles.length;
   }

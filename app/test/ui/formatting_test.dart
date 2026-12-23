@@ -62,4 +62,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(formatDate(capturedContext, DateTime(2026, 7, 24)), 'Jul 24, 2026');
   });
+
+  testWidgets('decimal input accepts a comma but never guesses at thousands separators',
+      (tester) async {
+    late BuildContext context;
+    Future<void> useLocale(String code) => tester.pumpWidget(Localizations(
+          key: ValueKey(code),
+          locale: Locale(code),
+          delegates: const [DefaultWidgetsLocalizations.delegate],
+          child: Builder(builder: (c) {
+            context = c;
+            return const SizedBox();
+          }),
+        ));
+
+    await useLocale('en');
+    expect(parseDecimalInput(context, ' 12,5 '), 12.5);
+    expect(parseDecimalInput(context, '0,139'), 0.139);
+    expect(parseDecimalInput(context, '0.0057894'), 0.0057894);
+    for (final invalid in ['', '.', '-5', '1e5', 'NaN', '1,234.5', '1.2.3', '27,887']) {
+      expect(parseDecimalInput(context, invalid), isNull, reason: invalid);
+    }
+    expect(parseAmountInput(context, '1234,50'), 1234.5);
+    expect(parseAmountInput(context, '1.234'), isNull);
+    expect(parseAmountInput(context, '1,234'), isNull);
+
+    await useLocale('de');
+    await tester.pump();
+    expect(parseDecimalInput(context, '7,812'), 7.812);
+    expect(parseAmountInput(context, '1,234'), isNull);
+  });
 }

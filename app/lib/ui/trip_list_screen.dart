@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:travelspendplus/l10n/app_localizations.dart';
 
@@ -57,9 +58,15 @@ class _TripListScreenState extends State<TripListScreen> {
     _future = widget.repository.getAllTrips();
   }
 
-  void _refresh() => setState(() {
-        _future = widget.repository.getAllTrips();
-      });
+  // Loads first and only then swaps the data in, already completed: a pending
+  // future would replace the list with a spinner and lose the scroll position.
+  Future<void> _refresh() async {
+    final trips = await widget.repository.getAllTrips();
+    if (!mounted) return;
+    setState(() {
+      _future = SynchronousFuture(trips);
+    });
+  }
 
   Future<void> _exportAll() async {
     final l10n = AppLocalizations.of(context)!;
@@ -323,20 +330,27 @@ class _TripCard extends StatelessWidget {
                     child: LinearProgressIndicator(value: progress.clamp(0.0, 1.0)),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('${l10n.spentTotal} ${formatMoney(summary.actualTotal)}'),
-                      // No planned expenses at all for this trip — showing
-                      // "Planned EUR 0.00" here would just be noise, not a
-                      // real zero the user set.
-                      if (summary.plannedTotal.minorUnits != 0)
-                        Text('${l10n.plannedTotal} ${formatMoney(summary.plannedTotal)}'),
-                      // No budget was set for this trip — showing "EUR 0.00"
-                      // here would read as a real zero budget, not "tracking
-                      // is off" (matches TripDetailScreen's hasBudget check).
-                      if (hasBudget) Text(formatMoney(trip.totalBudget)),
-                    ],
+                  // Wraps rather than clipping the budget when three large amounts
+                  // don't fit on one line.
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [
+                        Text('${l10n.spentTotal} ${formatMoney(summary.actualTotal)}'),
+                        // No planned expenses at all for this trip — showing
+                        // "Planned EUR 0.00" here would just be noise, not a
+                        // real zero the user set.
+                        if (summary.plannedTotal.minorUnits != 0)
+                          Text('${l10n.plannedTotal} ${formatMoney(summary.plannedTotal)}'),
+                        // No budget was set for this trip — showing "EUR 0.00"
+                        // here would read as a real zero budget, not "tracking
+                        // is off" (matches TripDetailScreen's hasBudget check).
+                        if (hasBudget) Text(formatMoney(trip.totalBudget)),
+                      ],
+                    ),
                   ),
                   if (avgDaily != null) ...[
                     const SizedBox(height: 4),

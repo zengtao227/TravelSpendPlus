@@ -159,5 +159,7 @@
   "pickupTime": "取车时间",
   "returnTime": "还车时间",
   "errorRentalReturnTime": "还车日期和时间必须晚于取车。",
-  "rentalDays": "租车：{count} 天"
+  "rentalDays": "租车：{count} 天",
+  "errorPhotoSaveFailed": "无法保存这张照片，请换一张或移除照片。",
+  "recalculateAtTripRate": "按行程当前汇率重新折算（{rate}）"
 }

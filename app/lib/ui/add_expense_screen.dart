@@ -16,6 +16,7 @@ import '../services/expense_photo_store.dart';
 import '../services/live_rate_service.dart';
 import 'currency_field.dart';
 import 'category_settings_screen.dart';
+import 'file_io.dart' as file_io;
 import 'formatting.dart';
 import 'market_rate_helper.dart';
 
@@ -25,14 +26,14 @@ class AddExpenseScreen extends StatefulWidget {
   final Expense? existingExpense;
   final LiveRateService? liveRateService;
   final Future<XFile?> Function() pickImage;
-  AddExpenseScreen({
+  const AddExpenseScreen({
     super.key,
     required this.trip,
     required this.repository,
     this.existingExpense,
     this.liveRateService,
-    Future<XFile?> Function()? pickImage,
-  }) : pickImage = pickImage ?? (() => ImagePicker().pickImage(source: ImageSource.gallery));
+    this.pickImage = file_io.pickGalleryPhoto,
+  });
 
   @override
   State<AddExpenseScreen> createState() => _AddExpenseScreenState();
@@ -140,6 +141,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   String? _pickedPhotoPath;
   bool _removeExistingPhoto = false;
   File? _existingPhotoFile;
+  // Fixed for the lifetime of the form, so a retried save reuses the same id
+  // (and photo path) instead of creating a second expense.
+  late final String _expenseId = widget.existingExpense?.id ?? const Uuid().v4();
+  bool _saving = false;
+  bool _saved = false;
+  // Set when the user asks to replace the rate locked in at recording time.
+  bool _useTripRate = false;
 
   bool get _isEditing => widget.existingExpense != null;
 
@@ -296,6 +304,107 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     return !_existingRates.any((r) => r.fromCurrency == _currency);
   }
 
+  ExchangeRate? get _tripRate =>
+      _existingRates.where((r) => r.fromCurrency == _currency).firstOrNull;
+
+  /// The trip's stored rate for the selected currency, or the one being typed
+  /// in when the trip has none yet. Null while that field isn't valid.
+  ExchangeRate? get _rateForNewAmounts {
+    final stored = _tripRate;
+    if (stored != null) return stored;
+    // The field prompts "1 home = ? foreign" (see exchangeRatePrompt in
+    // build) — ExchangeRate.rate's own stored meaning is unchanged
+    // ("1 fromCurrency(foreign) = rate toCurrency(home)"), so what the user
+    // typed has to be inverted before it's stored.
+    final typed = parseDecimalInput(context, _exchangeRateController.text);
+    if (typed == null || typed <= 0) return null;
+    return ExchangeRate(
+      fromCurrency: _currency,
+      toCurrency: widget.trip.homeCurrency,
+      rate: 1 / typed,
+    );
+  }
+
+  /// Editing without changing the currency preserves the exchange rate that
+  /// was locked in when this expense was first recorded, only rescaling for a
+  /// changed amount — never silently re-deriving it from the trip's *current*
+  /// rate table (the same rule TripDetailScreen._markAsSpent follows). The
+  /// user can opt out via [_useTripRate], which is the only way to repair an
+  /// expense recorded with a wrong rate. A zero on either side carries no
+  /// usable rate, so that falls back to the trip's rate too.
+  bool get _keepsLockedRate {
+    final existing = widget.existingExpense;
+    return existing != null &&
+        !_useTripRate &&
+        _currency == existing.amount.currencyCode &&
+        existing.amount.minorUnits != 0 &&
+        existing.amountInHomeCurrency.minorUnits != 0;
+  }
+
+  /// What [amount] will be recorded as in the home currency, or null while no
+  /// valid rate is available.
+  Money? _toHomeCurrency(Money amount) {
+    final homeCurrency = widget.trip.homeCurrency;
+    if (amount.currencyCode == homeCurrency) return amount;
+    if (_keepsLockedRate) {
+      final existing = widget.existingExpense!;
+      final ratio = amount.minorUnits / existing.amount.minorUnits;
+      return Money(
+        minorUnits: (existing.amountInHomeCurrency.minorUnits * ratio).round(),
+        currencyCode: homeCurrency,
+      );
+    }
+    return _rateForNewAmounts?.convert(amount);
+  }
+
+  // Quoted from whichever side makes the number 1 or more, so a weak home
+  // currency doesn't show a rate rounded down to "0".
+  String _describeRate(double homePerForeign) {
+    final home = widget.trip.homeCurrency;
+    return homePerForeign <= 1
+        ? '1 $home = ${formatRateForEntry(1 / homePerForeign)} $_currency'
+        : '1 $_currency = ${formatRateForEntry(homePerForeign)} $home';
+  }
+
+  /// Shows which rate applies and the resulting home-currency amount before
+  /// saving, so a wrong rate is visible instead of silently distorting totals.
+  Widget _buildConversionPreview(BuildContext context) {
+    if (_currency == widget.trip.homeCurrency) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context)!;
+    final tripRate = _tripRate;
+    final existing = widget.existingExpense;
+    // Compared as recorded amounts, not as rates: the locked rate is only
+    // known through amounts already rounded to cents.
+    final lockedRateDiffers = _keepsLockedRate &&
+        tripRate != null &&
+        tripRate.convert(existing!.amount) != existing.amountInHomeCurrency;
+    final rate = lockedRateDiffers
+        ? existing.amountInHomeCurrency.minorUnits / existing.amount.minorUnits
+        : _rateForNewAmounts?.rate;
+    final typedAmount = parseAmountInput(context, _amountController.text);
+    final converted =
+        typedAmount == null ? null : _toHomeCurrency(Money.fromMajor(typedAmount, _currency));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (rate != null && converted != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '≈ ${formatMoney(converted)} (${_describeRate(rate)})',
+              key: const Key('conversionPreview'),
+            ),
+          ),
+        if (lockedRateDiffers)
+          TextButton(
+            key: const Key('useTripRateButton'),
+            onPressed: () => setState(() => _useTripRate = true),
+            child: Text(l10n.recalculateAtTripRate(_describeRate(tripRate.rate))),
+          ),
+      ],
+    );
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -348,6 +457,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final l10n = AppLocalizations.of(context)!;
     if (_isCarRental && _rentalDurationMinutes <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -362,52 +472,70 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (!formValid || !categoryValid) return;
 
     final currency = _currency;
-    final amount = Money.fromMajor(double.parse(_amountController.text), currency);
-    final existing = widget.existingExpense;
-
-    Money amountInHomeCurrency;
-    if (_isEditing && currency == existing!.amount.currencyCode) {
-      // Editing without changing the currency: preserve the exchange rate
-      // that was locked in when this expense was first recorded, only
-      // rescaling for a changed amount — never re-derive it from the trip's
-      // *current* rate table. Otherwise editing an old foreign-currency
-      // expense (even just its description) would silently restate its
-      // home-currency total using today's rate instead of the rate that
-      // actually applied at the time, contradicting this app's own
-      // "exchange rate is locked at recording time" rule (the same rule
-      // TripDetailScreen._markAsSpent already follows for the same reason).
-      final ratio = existing.amount.minorUnits == 0
-          ? 1.0
-          : amount.minorUnits / existing.amount.minorUnits;
-      amountInHomeCurrency = Money(
-        minorUnits: (existing.amountInHomeCurrency.minorUnits * ratio).round(),
-        currencyCode: existing.amountInHomeCurrency.currencyCode,
-      );
-    } else if (currency == widget.trip.homeCurrency) {
-      amountInHomeCurrency = Money(minorUnits: amount.minorUnits, currencyCode: widget.trip.homeCurrency);
-    } else {
-      // Create mode, or the currency was changed during an edit: use the
-      // trip's current rate for this currency (or the newly-entered one).
-      final rateToUse = _existingRates.firstWhere(
-        (r) => r.fromCurrency == currency,
-        orElse: () => ExchangeRate(
-          fromCurrency: currency,
-          toCurrency: widget.trip.homeCurrency,
-          // The field prompts "1 home = ? foreign" (see exchangeRatePrompt
-          // below) — ExchangeRate.rate's own stored meaning is unchanged
-          // ("1 fromCurrency(foreign) = rate toCurrency(home)"), so what the
-          // user typed has to be inverted before it's stored.
-          rate: 1 / double.parse(_exchangeRateController.text),
-        ),
-      );
-      if (_needsNewExchangeRate) {
-        await widget.repository.setExchangeRate(widget.trip.id, rateToUse);
-      }
-      amountInHomeCurrency = rateToUse.convert(amount);
+    // Checked again here because the form is a lazy list: once it's long enough
+    // (rental + foreign currency on a small screen), fields scrolled far out of
+    // view are unmounted and Form.validate() no longer sees them.
+    final amount =
+        Money.fromMajor(parseAmountInput(context, _amountController.text) ?? 0, currency);
+    final amountInHomeCurrency = _toHomeCurrency(amount);
+    if (amount.minorUnits <= 0 || amountInHomeCurrency == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:
+            Text(amount.minorUnits <= 0 ? l10n.errorPositiveAmount : l10n.errorPositiveRate),
+      ));
+      return;
     }
+    final existing = widget.existingExpense;
+    final newRate = _needsNewExchangeRate ? _rateForNewAmounts : null;
+
+    setState(() => _saving = true);
+    try {
+      // Before the expense itself: if the photo can't be stored, nothing has
+      // been recorded yet, so trying again can't create a second expense.
+      if (_pickedPhotoPath != null && !await _savePickedPhoto()) return;
+      if (newRate != null) await widget.repository.setExchangeRate(widget.trip.id, newRate);
+      await _saveExpense(existing, amount, amountInHomeCurrency);
+      if (_pickedPhotoPath == null && _removeExistingPhoto) {
+        await ExpensePhotoStore.delete(_expenseId);
+        imageCache.evict(FileImage(await ExpensePhotoStore.photoFile(_expenseId)));
+      }
+      _saved = true;
+      if (mounted) Navigator.pop(context, true);
+    } finally {
+      // Stays locked after a successful save, while the page animates away.
+      if (mounted && !_saved) setState(() => _saving = false);
+    }
+  }
+
+  Future<bool> _savePickedPhoto() async {
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      await ExpensePhotoStore.saveFromPath(_expenseId, _pickedPhotoPath!);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.errorPhotoSaveFailed)));
+      }
+      return false;
+    }
+    // ExpensePhotoStore always writes to the same <expenseId>.jpg path, so
+    // Flutter's global ImageCache (keyed by file path, not content) would
+    // otherwise keep serving the previous photo's decoded bytes for this
+    // expense's thumbnail/preview after a replace — confirmed on-device:
+    // without this, swapping to a different photo silently kept showing
+    // the old one.
+    imageCache.evict(FileImage(await ExpensePhotoStore.photoFile(_expenseId)));
+    return true;
+  }
+
+  Future<void> _saveExpense(
+    Expense? existing,
+    Money amount,
+    Money amountInHomeCurrency,
+  ) async {
     final participant = widget.trip.participants.first;
     final expense = Expense(
-      id: existing?.id ?? const Uuid().v4(),
+      id: _expenseId,
       tripId: widget.trip.id,
       category: _category!,
       amount: amount,
@@ -430,20 +558,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     } else {
       await widget.repository.addExpense(expense);
     }
-    if (_pickedPhotoPath != null) {
-      await ExpensePhotoStore.saveFromPath(expense.id, _pickedPhotoPath!);
-      // ExpensePhotoStore always writes to the same <expenseId>.jpg path, so
-      // Flutter's global ImageCache (keyed by file path, not content) would
-      // otherwise keep serving the previous photo's decoded bytes for this
-      // expense's thumbnail/preview after a replace — confirmed on-device:
-      // without this, swapping to a different photo silently kept showing
-      // the old one.
-      imageCache.evict(FileImage(await ExpensePhotoStore.photoFile(expense.id)));
-    } else if (_removeExistingPhoto) {
-      await ExpensePhotoStore.delete(expense.id);
-      imageCache.evict(FileImage(await ExpensePhotoStore.photoFile(expense.id)));
-    }
-    if (mounted) Navigator.pop(context, true);
   }
 
   @override
@@ -533,7 +647,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 decoration: InputDecoration(labelText: l10n.amount),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 validator: (value) {
-                  final parsed = double.tryParse(value ?? '');
+                  final parsed = parseAmountInput(context, value ?? '');
                   // Validate against the rounded minor-units value Money.fromMajor
                   // will actually store, not the raw double — otherwise a value
                   // like 0.001 passes here (0.001 > 0) but rounds to 0 cents.
@@ -547,7 +661,15 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 fieldKey: const Key('expenseCurrencyField'),
                 value: _currency,
                 label: l10n.currency,
-                onChanged: (value) => setState(() => _currency = value),
+                onChanged: (value) {
+                  if (value == _currency) return;
+                  setState(() {
+                    _currency = value;
+                    _useTripRate = false;
+                    // A rate typed for the previous currency is wrong for this one.
+                    _exchangeRateController.clear();
+                  });
+                },
               ),
               if (_needsNewExchangeRate) ...[
                 const SizedBox(height: 12),
@@ -561,7 +683,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   ),
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   validator: (value) {
-                    final parsed = double.tryParse(value ?? '');
+                    final parsed = parseDecimalInput(context, value ?? '');
                     return (parsed != null && parsed > 0) ? null : l10n.errorPositiveRate;
                   },
                 ),
@@ -576,6 +698,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   liveRateService: _liveRateService,
                 ),
               ],
+              ListenableBuilder(
+                listenable: Listenable.merge([_amountController, _exchangeRateController]),
+                builder: (context, _) => _buildConversionPreview(context),
+              ),
               const SizedBox(height: 12),
               TextFormField(
                 key: const Key('expenseDescriptionField'),
@@ -648,7 +774,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               const SizedBox(height: 8),
               ElevatedButton(
                 key: const Key('saveExpenseButton'),
-                onPressed: _save,
+                onPressed: _saving ? null : _save,
                 child: Text(_isEditing ? l10n.saveChanges : l10n.saveExpense),
               ),
             ],

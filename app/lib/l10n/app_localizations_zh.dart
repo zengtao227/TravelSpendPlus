@@ -426,4 +426,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String rentalDays(int count) {
     return '租车：$count 天';
   }
+
+  @override
+  String get errorPhotoSaveFailed => '无法保存这张照片，请换一张或移除照片。';
+
+  @override
+  String recalculateAtTripRate(String rate) {
+    return '按行程当前汇率重新折算（$rate）';
+  }
 }

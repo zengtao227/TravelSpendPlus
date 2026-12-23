@@ -458,4 +458,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String rentalDays(int count) {
     return 'Mietwagen: $count Tag(e)';
   }
+
+  @override
+  String get errorPhotoSaveFailed =>
+      'Dieses Foto konnte nicht gespeichert werden. Bitte ein anderes wählen oder entfernen.';
+
+  @override
+  String recalculateAtTripRate(String rate) {
+    return 'Mit aktuellem Reisekurs neu berechnen ($rate)';
+  }
 }

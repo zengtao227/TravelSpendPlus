@@ -85,4 +85,12 @@ void main() {
     expect(await ExpensePhotoStore.hasPhoto('e1'), isTrue);
     expect(await ExpensePhotoStore.hasPhoto('e2'), isFalse);
   });
+
+  test('an undecodable image is reported instead of being dropped silently', () async {
+    final file = File('${Directory.systemTemp.createTempSync('undecodable').path}/photo.heic');
+    addTearDown(() => file.parent.deleteSync(recursive: true));
+    await file.writeAsString('not an image');
+    await expectLater(ExpensePhotoStore.saveFromPath('x', file.path), throwsFormatException);
+    expect(await ExpensePhotoStore.hasPhoto('x'), isFalse);
+  });
 }

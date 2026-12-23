@@ -271,4 +271,35 @@ void main() {
     final reloaded = await repo.getTrip('t1');
     expect(reloaded!.homeCurrency, 'CNY', reason: 'an incomplete change must not partially apply');
   });
+
+  testWidgets('switching currency discards rates typed for the previous one', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void> choose(String fieldKey, String currency) async {
+      await tester.tap(find.byKey(Key(fieldKey)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(currency).last);
+      await tester.pumpAndSettle();
+    }
+
+    String textOf(String fieldKey) =>
+        tester.widget<TextField>(find.byKey(Key(fieldKey))).controller!.text;
+
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('newRateValueField')), '0.13');
+    await choose('newRateCurrencyField', 'JPY');
+    expect(textOf('newRateValueField'), isEmpty);
+
+    await tester.tap(find.byKey(const Key('changeCurrencyButton')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('directRateField_CNY')), '7.8');
+    await choose('newHomeCurrencyField', 'CHF');
+    expect(textOf('directRateField_CNY'), isEmpty);
+    await tester.tap(find.byKey(const Key('confirmChangeCurrencyButton')));
+    await tester.pumpAndSettle();
+    expect((await repo.getTrip('t1'))!.homeCurrency, 'CNY');
+  });
 }

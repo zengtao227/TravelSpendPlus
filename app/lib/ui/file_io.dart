@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -24,6 +25,15 @@ Future<void> shareFile(String path, {String? subject}) async {
   // of the SharePlus.instance.share(ShareParams(...)) singleton API.
   await SharePlus.instance.share(ShareParams(files: [XFile(path)], subject: subject));
 }
+
+/// Lets the user pick a gallery photo, already scaled down by the platform.
+///
+/// The size limit is what makes HEIC work: Android only converts it to a
+/// format `package:image` can decode when a resize is requested. It also keeps
+/// the later decode short instead of blocking the UI on a full camera photo.
+/// 640 matches the size the photo stores keep.
+Future<XFile?> pickGalleryPhoto() =>
+    ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 640, maxHeight: 640);
 
 /// Opens the OS file picker restricted to `.json` files and returns the
 /// picked file's *content* (not just its path — the only thing any caller

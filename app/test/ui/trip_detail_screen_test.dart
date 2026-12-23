@@ -1648,4 +1648,83 @@ void main() {
       expect(writtenContent, contains('2026-10-06'));
     },
   );
+
+  Expense simpleExpense(String id, {ExpenseStatus status = ExpenseStatus.actual, DateTime? date}) =>
+      Expense(
+        id: id,
+        tripId: 't1',
+        category: 'food',
+        amount: Money.fromMajor(100, 'CNY'),
+        amountInHomeCurrency: Money.fromMajor(100, 'CNY'),
+        description: 'item $id',
+        date: date ?? DateTime.now(),
+        endDate: date ?? DateTime.now(),
+        location: '',
+        status: status,
+        includeInSplit: true,
+        paidBy: me,
+        paidFor: [me],
+      );
+
+  Future<void> createSimpleTrip() => repo.createTrip(Trip(
+        id: 't1',
+        name: 'Trip',
+        startDate: DateTime.now(),
+        endDate: DateTime.now().add(const Duration(days: 5)),
+        homeCurrency: 'CNY',
+        totalBudget: Money.fromMajor(5000, 'CNY'),
+        participants: [me],
+      ));
+
+  testWidgets('mark as spent rejects unusable amounts and accepts a decimal comma', (tester) async {
+    await createSimpleTrip();
+    await repo.addExpense(simpleExpense('e1', status: ExpenseStatus.planned));
+    await tester.pumpWidget(wrap('t1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('标记为已发生'));
+    await tester.pumpAndSettle();
+
+    for (final invalid in ['', '-5', '0', 'abc', '1,234.50', '1.234']) {
+      await tester.enterText(find.byKey(const Key('actualAmountField')), invalid);
+      await tester.tap(find.text('确认'));
+      await tester.pumpAndSettle();
+      expect(find.text('请输入大于0的金额'), findsOneWidget, reason: 'typed "$invalid"');
+      expect((await repo.getExpenses('t1')).single.status, ExpenseStatus.planned);
+    }
+
+    await tester.enterText(find.byKey(const Key('actualAmountField')), '12,50');
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    final expense = (await repo.getExpenses('t1')).single;
+    expect(expense.status, ExpenseStatus.actual);
+    expect(expense.amount, Money.fromMajor(12.5, 'CNY'));
+    expect(expense.amountInHomeCurrency, Money.fromMajor(12.5, 'CNY'));
+  });
+
+  testWidgets('returning from an expense keeps the scroll position', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    await createSimpleTrip();
+    for (var i = 0; i < 30; i++) {
+      await repo.addExpense(
+          simpleExpense('$i', date: DateTime.now().subtract(Duration(days: i))));
+    }
+    await tester.pumpWidget(wrap('t1'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 3; i++) {
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+    }
+    double offset() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+    final before = offset();
+    expect(before, greaterThan(0));
+
+    await tester.tap(find.textContaining('item ').hitTestable().first);
+    await tester.pumpAndSettle();
+    expect(find.byType(AddExpenseScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AddExpenseScreen), findsNothing);
+    expect(offset(), before);
+  });
 }

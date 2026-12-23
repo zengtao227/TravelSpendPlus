@@ -22,10 +22,15 @@
 - The final recipe is `candidate-sdk-pin-canonical.yml` in `/private/tmp/travelspend-fdroid.lvdHc8`, SHA-256 `d4be967ca83c41d88f0794e39074f9c21cecb3862dd5fae47571660a90a20904`. The remote file matches byte-for-byte. The fork adds only the app's metadata file compared with upstream.
 - The task directory contains the build log `linux-postrelease-1.1.7.log`, earlier logs, the MR draft and `preflight-evidence.md`. Official validation used the disposable NAS container `travelspend-fdroid-20261121` and image digest `sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac`.
 
+- Unreleased on `main` since 2026-12-23: fixes for stale exchange rates after a currency switch, unusable "mark as spent" amounts, duplicate or lost photos, partial backup imports, scroll position resets and clipped budgets. All 314 tests pass. The version stays `1.1.7+25` with no new tag while !44806 is pending.
+
 ## Next Steps
 
 1. F-Droid maintainers review and merge !44806. If they request changes, work from the current rebased MR branch.
 2. Verify the official catalog and APK after the publish cycle. Only then use the F-Droid package URL as the app's download link.
+
+3. After !44806 is merged, release the unreleased fixes as a new version.
+4. The owner still has to decide how the daily remaining budget should be calculated. It was left unchanged.
 
 ## Key Decisions
 

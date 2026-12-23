@@ -8,6 +8,7 @@ import '../domain/trip.dart';
 import '../persistence/trip_repository.dart';
 import '../services/live_rate_service.dart';
 import 'currency_field.dart';
+import 'formatting.dart';
 import 'market_rate_helper.dart';
 
 class ExchangeRateSettingsScreen extends StatefulWidget {
@@ -85,7 +86,7 @@ class _ExchangeRateSettingsScreenState extends State<ExchangeRateSettingsScreen>
   Future<void> _saveRate() async {
     final l10n = AppLocalizations.of(context)!;
     final currency = _newRateCurrency;
-    final rate = double.tryParse(_newRateValue.text);
+    final rate = parseDecimalInput(context, _newRateValue.text);
     // The dropdown can't produce an invalid currency code, so the only
     // remaining rejection path is the rate — but it must still set a
     // visible error, not look like the button silently did nothing.
@@ -159,7 +160,7 @@ class _ExchangeRateSettingsScreenState extends State<ExchangeRateSettingsScreen>
     // TripRepository.changeHomeCurrency.
     final rates = <String, double>{};
     for (final currency in requiredCurrencies) {
-      final typed = double.tryParse(_directRateControllerFor(currency).text);
+      final typed = parseDecimalInput(context, _directRateControllerFor(currency).text);
       if (typed == null || typed <= 0) {
         _showChangeCurrencyError(l10n.errorPositiveRate);
         return;
@@ -215,7 +216,12 @@ class _ExchangeRateSettingsScreenState extends State<ExchangeRateSettingsScreen>
                 fieldKey: const Key('newRateCurrencyField'),
                 value: _newRateCurrency,
                 label: l10n.newCurrency,
-                onChanged: (value) => setState(() => _newRateCurrency = value),
+                onChanged: (value) {
+                  if (value == _newRateCurrency) return;
+                  // A rate typed for the previous currency is wrong for this one.
+                  _newRateValue.clear();
+                  setState(() => _newRateCurrency = value);
+                },
               ),
               TextField(
                 key: const Key('newRateValueField'),
@@ -257,7 +263,14 @@ class _ExchangeRateSettingsScreenState extends State<ExchangeRateSettingsScreen>
                   fieldKey: const Key('newHomeCurrencyField'),
                   value: _newHomeCurrency,
                   label: l10n.newHomeCurrency,
-                  onChanged: (value) => setState(() => _newHomeCurrency = value),
+                  onChanged: (value) {
+                    if (value == _newHomeCurrency) return;
+                    // Every typed rate is quoted against the previous choice.
+                    for (final controller in _directRateControllers.values) {
+                      controller.clear();
+                    }
+                    setState(() => _newHomeCurrency = value);
+                  },
                 ),
                 for (final currency in requiredCurrencies)
                   Padding(

@@ -455,4 +455,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String rentalDays(int count) {
     return 'Rental: $count day(s)';
   }
+
+  @override
+  String get errorPhotoSaveFailed =>
+      'Couldn\'t save this photo. Choose another one or remove it.';
+
+  @override
+  String recalculateAtTripRate(String rate) {
+    return 'Recalculate at the trip\'s current rate ($rate)';
+  }
 }

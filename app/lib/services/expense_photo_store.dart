@@ -44,7 +44,10 @@ class ExpensePhotoStore {
   static Future<void> saveFromPath(String expenseId, String sourcePath) async {
     final bytes = await File(sourcePath).readAsBytes();
     final decoded = img.decodeImage(bytes);
-    if (decoded == null) return;
+    // Callers must be able to tell the user: returning quietly here used to
+    // save the record while dropping the photo (e.g. HEIC, which this decoder
+    // doesn't support).
+    if (decoded == null) throw const FormatException('Unsupported image format');
     final needsResize = decoded.width > _maxDimension || decoded.height > _maxDimension;
     final resized = needsResize
         ? img.copyResize(

@@ -12,6 +12,7 @@ import '../domain/trip.dart';
 import '../persistence/trip_repository.dart';
 import '../services/trip_photo_store.dart';
 import 'currency_field.dart';
+import 'file_io.dart' as file_io;
 import 'formatting.dart';
 
 class CreateTripScreen extends StatefulWidget {
@@ -22,12 +23,12 @@ class CreateTripScreen extends StatefulWidget {
   // harness) — same pattern as AddExpenseScreen's liveRateService and
   // TripDetailScreen's writeTempFile/shareFile.
   final Future<XFile?> Function() pickImage;
-  CreateTripScreen({
+  const CreateTripScreen({
     super.key,
     required this.repository,
     this.existingTrip,
-    Future<XFile?> Function()? pickImage,
-  }) : pickImage = pickImage ?? (() => ImagePicker().pickImage(source: ImageSource.gallery));
+    this.pickImage = file_io.pickGalleryPhoto,
+  });
 
   @override
   State<CreateTripScreen> createState() => _CreateTripScreenState();
@@ -48,6 +49,11 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   String? _pickedPhotoPath;
   bool _removeExistingPhoto = false;
   File? _existingPhotoFile;
+  // Fixed for the lifetime of the form, so a retried save reuses the same id
+  // (and photo path) instead of creating a second trip.
+  late final String _tripId = widget.existingTrip?.id ?? const Uuid().v4();
+  bool _saving = false;
+  bool _saved = false;
 
   bool get _isEditing => widget.existingTrip != null;
 
@@ -110,6 +116,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final l10n = AppLocalizations.of(context)!;
     setState(() {
       _dateError = _endDate.isBefore(_startDate) ? l10n.errorEndDateBeforeStart : null;
@@ -119,13 +126,50 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     final currency = _currency;
     final budgetText = _budgetController.text.trim();
     final budget = _hasBudget
-        ? Money.fromMajor(budgetText.isEmpty ? 0 : double.parse(budgetText), currency)
+        ? Money.fromMajor(budgetText.isEmpty ? 0 : parseAmountInput(context, budgetText)!, currency)
         : Money(minorUnits: 0, currencyCode: currency);
 
-    final String tripId;
-    if (_isEditing) {
-      final existing = widget.existingTrip!;
-      tripId = existing.id;
+    setState(() => _saving = true);
+    try {
+      // Before the trip itself: if the photo can't be stored, nothing has been
+      // recorded yet, so trying again can't create a second trip.
+      if (_pickedPhotoPath != null && !await _savePickedPhoto()) return;
+      await _saveTrip(budget);
+      if (_pickedPhotoPath == null && _removeExistingPhoto) {
+        await TripPhotoStore.delete(_tripId);
+        imageCache.evict(FileImage(await TripPhotoStore.photoFile(_tripId)));
+      }
+      _saved = true;
+      if (mounted) Navigator.pop(context, true);
+    } finally {
+      // Stays locked after a successful save, while the page animates away.
+      if (mounted && !_saved) setState(() => _saving = false);
+    }
+  }
+
+  Future<bool> _savePickedPhoto() async {
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      await TripPhotoStore.saveFromPath(_tripId, _pickedPhotoPath!);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.errorPhotoSaveFailed)));
+      }
+      return false;
+    }
+    // TripPhotoStore always writes to the same <tripId>.jpg path, so
+    // Flutter's global ImageCache (keyed by file path, not content) would
+    // otherwise keep serving the previous photo's decoded bytes for this
+    // trip's avatar/header after a replace — same bug already fixed for
+    // ExpensePhotoStore in add_expense_screen.dart.
+    imageCache.evict(FileImage(await TripPhotoStore.photoFile(_tripId)));
+    return true;
+  }
+
+  Future<void> _saveTrip(Money budget) async {
+    final existing = widget.existingTrip;
+    if (existing != null) {
       await widget.repository.updateTrip(Trip(
         id: existing.id,
         name: _nameController.text.trim(),
@@ -136,31 +180,17 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
         participants: existing.participants,
       ));
     } else {
-      tripId = const Uuid().v4();
       final defaultParticipant = Participant(id: const Uuid().v4(), name: 'Me');
       await widget.repository.createTrip(Trip(
-        id: tripId,
+        id: _tripId,
         name: _nameController.text.trim(),
         startDate: _startDate,
         endDate: _endDate,
-        homeCurrency: currency,
+        homeCurrency: _currency,
         totalBudget: budget,
         participants: [defaultParticipant],
       ));
     }
-    if (_pickedPhotoPath != null) {
-      await TripPhotoStore.saveFromPath(tripId, _pickedPhotoPath!);
-      // TripPhotoStore always writes to the same <tripId>.jpg path, so
-      // Flutter's global ImageCache (keyed by file path, not content) would
-      // otherwise keep serving the previous photo's decoded bytes for this
-      // trip's avatar/header after a replace — same bug already fixed for
-      // ExpensePhotoStore in add_expense_screen.dart.
-      imageCache.evict(FileImage(await TripPhotoStore.photoFile(tripId)));
-    } else if (_removeExistingPhoto) {
-      await TripPhotoStore.delete(tripId);
-      imageCache.evict(FileImage(await TripPhotoStore.photoFile(tripId)));
-    }
-    if (mounted) Navigator.pop(context, true);
   }
 
   @override
@@ -226,14 +256,14 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                   validator: (value) {
                     final trimmed = value?.trim() ?? '';
                     if (trimmed.isEmpty) return null; // optional: blank means no budget (0)
-                    final parsed = double.tryParse(trimmed);
-                    return (parsed != null && parsed >= 0) ? null : l10n.errorPositiveAmount;
+                    final parsed = parseAmountInput(context, trimmed);
+                    return parsed != null ? null : l10n.errorPositiveAmount;
                   },
                 ),
               const SizedBox(height: 20),
               ElevatedButton(
                 key: const Key('saveTripButton'),
-                onPressed: _save,
+                onPressed: _saving ? null : _save,
                 child: Text(_isEditing ? l10n.saveChanges : l10n.createTrip),
               ),
             ],

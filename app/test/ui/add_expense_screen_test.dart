@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+import 'package:travelspendplus/services/expense_photo_store.dart';
+import '../test_helpers/fake_path_provider.dart';
 import 'package:travelspendplus/domain/expense_category.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,7 +53,11 @@ void main() {
 
   tearDown(() async => db.close());
 
-  Widget wrap({Expense? existingExpense, LiveRateService? liveRateService}) => MaterialApp(
+  Widget wrap({
+    Expense? existingExpense,
+    LiveRateService? liveRateService,
+    Future<XFile?> Function()? pickImage,
+  }) => MaterialApp(
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -57,6 +66,7 @@ void main() {
           repository: repo,
           existingExpense: existingExpense,
           liveRateService: liveRateService,
+          pickImage: pickImage ?? () async => null,
         ),
       );
 
@@ -685,5 +695,164 @@ void main() {
     expect(saved.amount, existing.amount);
     expect(saved.date, existing.date);
     expect(saved.endDate, existing.endDate);
+  });
+
+  Future<void> chooseFrom(WidgetTester tester, String fieldKey, String option) async {
+    await tester.tap(find.byKey(Key(fieldKey)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(option).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(option).last);
+    await tester.pumpAndSettle();
+  }
+
+  Expense foreignExpense({required double amount, required double home}) => Expense(
+        id: 'f1',
+        tripId: 't1',
+        category: 'food',
+        amount: Money.fromMajor(amount, 'THB'),
+        amountInHomeCurrency: Money.fromMajor(home, 'CNY'),
+        description: '',
+        date: DateTime(2026, 10, 6),
+        endDate: DateTime(2026, 10, 6),
+        location: '',
+        status: ExpenseStatus.actual,
+        includeInSplit: true,
+        paidBy: trip.participants.first,
+        paidFor: trip.participants,
+      );
+
+  testWidgets('switching currency discards the rate typed for the previous one', (tester) async {
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await chooseFrom(tester, 'expenseCategoryField', '餐饮');
+    await tester.enterText(find.byKey(const Key('expenseAmountField')), '1000');
+    await chooseFrom(tester, 'expenseCurrencyField', 'JPY');
+    await tester.enterText(find.byKey(const Key('expenseExchangeRateField')), '20');
+    await chooseFrom(tester, 'expenseCurrencyField', 'THB');
+    await tester.tap(find.byKey(const Key('saveExpenseButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('请输入大于0的汇率'), findsOneWidget);
+    expect(await repo.getExpenses('t1'), isEmpty);
+    expect(await repo.getExchangeRates('t1'), isEmpty);
+  });
+
+  testWidgets('shows the converted amount and rate before saving', (tester) async {
+    await repo.setExchangeRate(
+        't1', const ExchangeRate(fromCurrency: 'JPY', toCurrency: 'CNY', rate: 0.05));
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await chooseFrom(tester, 'expenseCurrencyField', 'JPY');
+    await tester.enterText(find.byKey(const Key('expenseAmountField')), '10000');
+    await tester.pump();
+
+    expect(find.text('≈ CNY 500.00 (1 CNY = 20 JPY)'), findsOneWidget);
+    expect(find.byKey(const Key('useTripRateButton')), findsNothing);
+  });
+
+  testWidgets('an expense recorded with a wrong rate keeps it unless the user recalculates',
+      (tester) async {
+    final existing = foreignExpense(amount: 1000, home: 50); // recorded at 1 CNY = 20 THB
+    await repo.addExpense(existing);
+    await repo.setExchangeRate(
+        't1', const ExchangeRate(fromCurrency: 'THB', toCurrency: 'CNY', rate: 0.2));
+
+    await tester.pumpWidget(wrap(existingExpense: existing));
+    await tester.pumpAndSettle();
+    expect(find.text('≈ CNY 50.00 (1 CNY = 20 THB)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('useTripRateButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('≈ CNY 200.00 (1 CNY = 5 THB)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('saveExpenseButton')));
+    await tester.pumpAndSettle();
+    expect((await repo.getExpenses('t1')).single.amountInHomeCurrency, Money.fromMajor(200, 'CNY'));
+  });
+
+  testWidgets('editing an expense stored as zero counts toward the total again', (tester) async {
+    final existing = foreignExpense(amount: 0, home: 0)
+        .copyWith(amount: const Money(minorUnits: 0, currencyCode: 'CNY'));
+    await repo.addExpense(existing);
+    await tester.pumpWidget(wrap(existingExpense: existing));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('expenseAmountField')), '50');
+    await tester.tap(find.byKey(const Key('saveExpenseButton')));
+    await tester.pumpAndSettle();
+    expect((await repo.getExpenses('t1')).single.amountInHomeCurrency, Money.fromMajor(50, 'CNY'));
+  });
+
+  testWidgets('a decimal comma is accepted as an amount', (tester) async {
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await chooseFrom(tester, 'expenseCategoryField', '餐饮');
+    await tester.enterText(find.byKey(const Key('expenseAmountField')), '12,50');
+    await tester.tap(find.byKey(const Key('saveExpenseButton')));
+    await tester.pumpAndSettle();
+    expect((await repo.getExpenses('t1')).single.amount, Money.fromMajor(12.5, 'CNY'));
+  });
+
+  testWidgets('a photo that cannot be stored records nothing, and retrying saves only once',
+      (tester) async {
+    late Directory dir;
+    late String path;
+    await tester.runAsync(() async {
+      dir = await Directory.systemTemp.createTemp('add_expense_photo_test');
+      path = '${dir.path}/photo.jpg';
+      await File(path).writeAsString('not an image');
+    });
+    addTearDown(() => dir.deleteSync(recursive: true));
+    FakePathProviderPlatform.install(dir.path);
+    ExpensePhotoStore.resetForTesting();
+
+    await tester.pumpWidget(wrap(pickImage: () async => XFile(path)));
+    await tester.pumpAndSettle();
+    await chooseFrom(tester, 'expenseCategoryField', '餐饮');
+    await tester.enterText(find.byKey(const Key('expenseAmountField')), '30');
+    await tester.tap(find.byKey(const Key('expensePhotoPicker')));
+    await tester.pump();
+    tester.takeException(); // the preview can't decode the fake image either
+
+    Future<void> tapSave({int times = 1}) => tester.runAsync(() async {
+          for (var i = 0; i < times; i++) {
+            await tester.tap(find.byKey(const Key('saveExpenseButton')), warnIfMissed: false);
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          await tester.pump();
+        });
+
+    await tapSave();
+    tester.takeException();
+    expect(find.text('无法保存这张照片，请换一张或移除照片。'), findsOneWidget);
+    expect(await repo.getExpenses('t1'), isEmpty);
+
+    await tester.runAsync(
+        () => File(path).writeAsBytes(img.encodeJpg(img.Image(width: 40, height: 20))));
+    await tapSave(times: 2);
+    final expense = (await repo.getExpenses('t1')).single;
+    await tester.runAsync(() async => expect(await ExpensePhotoStore.hasPhoto(expense.id), isTrue));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a zero amount is rejected even when its field is scrolled out of the form',
+      (tester) async {
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await chooseFrom(tester, 'expenseCategoryField', '餐饮');
+    await tester.enterText(find.byKey(const Key('expenseAmountField')), '0');
+    await chooseFrom(tester, 'expenseCurrencyField', 'JPY');
+    tester.view.physicalSize = const Size(360, 400); // e.g. with the keyboard open
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 6; i++) {
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('expenseAmountField'), skipOffstage: false), findsNothing,
+        reason: 'precondition: the lazy list has dropped the amount field');
+
+    await tester.tap(find.byKey(const Key('saveExpenseButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入大于0的金额'), findsOneWidget);
+    expect(await repo.getExpenses('t1'), isEmpty);
   });
 }
