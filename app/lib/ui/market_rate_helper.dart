@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:travelspendplus/l10n/app_localizations.dart';
 
@@ -7,13 +9,34 @@ import 'theme.dart';
 /// Formats a rate for display/editing: up to 4 decimal places, trailing
 /// zeros (and a trailing bare decimal point) stripped, so a round number
 /// like 20.0 shows as "20" rather than "20.0000".
+///
+/// Rates below 1 keep five significant digits instead (all the market rate
+/// source provides): four decimals would turn 1 IDR = 0.000050826 EUR into
+/// 0.0001, and accepting that value would double every converted amount.
 String formatRateForEntry(double rate) {
-  var text = rate.toStringAsFixed(4);
+  var decimals = 4;
+  if (rate > 0 && rate < 1) {
+    final firstDigitPlace = -(math.log(rate) / math.ln10).floor();
+    decimals = math.min(firstDigitPlace + 4, 20);
+  }
+  var text = rate.toStringAsFixed(decimals);
   if (text.contains('.')) {
     text = text.replaceFirst(RegExp(r'0+$'), '');
     text = text.replaceFirst(RegExp(r'\.$'), '');
   }
   return text;
+}
+
+/// Describes a stored rate, quoted from whichever side makes the number 1 or
+/// more, so a weak home currency stays readable.
+String describeRate({
+  required String home,
+  required String foreign,
+  required double homePerForeign,
+}) {
+  return homePerForeign <= 1
+      ? '1 $home = ${formatRateForEntry(1 / homePerForeign)} $foreign'
+      : '1 $foreign = ${formatRateForEntry(homePerForeign)} $home';
 }
 
 /// A small "check market rate" affordance dropped beside a manual rate

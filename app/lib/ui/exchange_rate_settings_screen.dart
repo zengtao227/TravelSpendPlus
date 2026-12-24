@@ -205,10 +205,13 @@ class _ExchangeRateSettingsScreenState extends State<ExchangeRateSettingsScreen>
             children: [
               for (final rate in rates)
                 ListTile(
-                  // Displayed as "1 home = ? foreign", matching the input
-                  // direction — rate.rate itself still means "1
-                  // fromCurrency(foreign) = rate toCurrency(home)".
-                  title: Text('1 ${rate.toCurrency} = ${1 / rate.rate} ${rate.fromCurrency}'),
+                  // rate.rate means "1 fromCurrency(foreign) = rate
+                  // toCurrency(home)".
+                  title: Text(describeRate(
+                    home: rate.toCurrency,
+                    foreign: rate.fromCurrency,
+                    homePerForeign: rate.rate,
+                  )),
                 ),
               const Divider(),
               Text(l10n.addRate, style: Theme.of(context).textTheme.titleSmall),

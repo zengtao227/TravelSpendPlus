@@ -357,14 +357,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     return _rateForNewAmounts?.convert(amount);
   }
 
-  // Quoted from whichever side makes the number 1 or more, so a weak home
-  // currency doesn't show a rate rounded down to "0".
-  String _describeRate(double homePerForeign) {
-    final home = widget.trip.homeCurrency;
-    return homePerForeign <= 1
-        ? '1 $home = ${formatRateForEntry(1 / homePerForeign)} $_currency'
-        : '1 $_currency = ${formatRateForEntry(homePerForeign)} $home';
-  }
+  String _describeRate(double homePerForeign) => describeRate(
+        home: widget.trip.homeCurrency,
+        foreign: _currency,
+        homePerForeign: homePerForeign,
+      );
 
   /// Shows which rate applies and the resulting home-currency amount before
   /// saving, so a wrong rate is visible instead of silently distorting totals.

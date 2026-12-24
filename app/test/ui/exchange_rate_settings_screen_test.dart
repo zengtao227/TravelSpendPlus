@@ -89,6 +89,23 @@ void main() {
     expect(reloaded!.homeCurrency, 'JPY');
   });
 
+  testWidgets('listed rates are rounded and readable for strong and weak home currencies',
+      (tester) async {
+    await repo.setExchangeRate(
+      't1',
+      const ExchangeRate(fromCurrency: 'JPY', toCurrency: 'CNY', rate: 1 / 7.8),
+    );
+    await repo.setExchangeRate(
+      't1',
+      const ExchangeRate(fromCurrency: 'EUR', toCurrency: 'CNY', rate: 19674.91),
+    );
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 CNY = 7.8 JPY'), findsOneWidget);
+    expect(find.text('1 EUR = 19674.91 CNY'), findsOneWidget);
+  });
+
   testWidgets('checking and accepting the market rate fills in the new-rate field', (tester) async {
     final liveRateService = LiveRateService(
       client: MockClient((request) async =>

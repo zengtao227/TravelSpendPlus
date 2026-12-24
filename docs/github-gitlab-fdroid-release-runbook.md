@@ -39,11 +39,11 @@ publishes the developer-signed APK rather than replacing its signing identity.
 - Local F-Droid recipe copy:
   `docs/fdroid/com.zengtao.travelspendplus.yml`
 - Mirror workflow: `.github/workflows/mirror-to-gitlab.yml`
-- Source release: `1.1.8+26`
+- Source release: `1.1.9+27`
 - ABI version-code mapping: `armeabi-v7a = base*10+1`, `arm64-v8a = base*10+2`,
   `x86_64 = base*10+3`
-- For base code `26`, published Android version codes are `261`, `262`, `263`.
-- Release tag: `v1.1.8`
+- For base code `27`, published Android version codes are `271`, `272`, `273`.
+- Release tag: `v1.1.9`
 - Current F-Droid submission:
   `https://gitlab.com/fdroid/fdroiddata/-/merge_requests/44806`
 

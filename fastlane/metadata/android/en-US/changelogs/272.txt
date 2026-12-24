@@ -1,0 +1,4 @@
+- Editing a built-in category no longer replaces its icon, and unchanged names still follow the app language.
+- Exchange rates are shown rounded, in the direction that is easier to read.
+- Market rates for weak currencies such as IDR or KRW keep their full precision when you accept them.
+- Daily totals follow the currency you choose with "View only".

@@ -170,6 +170,35 @@ void main() {
     expect(find.descendant(of: header, matching: find.textContaining('120.00')), findsOneWidget);
   });
 
+  testWidgets('daily totals follow the view-only currency, single expenses do not', (tester) async {
+    await seedDailyAllocationFixture();
+    await repo.setExchangeRate(
+        't1', const ExchangeRate(fromCurrency: 'USD', toCurrency: 'CNY', rate: 10));
+    await repo.addExpense(Expense(
+      id: 'planned-total', tripId: 't1', category: 'food',
+      amount: Money.fromMajor(120, 'CNY'), amountInHomeCurrency: Money.fromMajor(120, 'CNY'),
+      description: 'Planned meal', location: 'Kyoto',
+      date: DateTime(2026, 10, 7), endDate: DateTime(2026, 10, 7),
+      status: ExpenseStatus.planned, includeInSplit: false, paidBy: me, paidFor: [me],
+    ));
+    await tester.pumpWidget(wrap('t1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('USD').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅查看'));
+    await tester.pumpAndSettle();
+
+    final header = find.byKey(Key('expenseDay-${DateTime.utc(2026, 10, 7).microsecondsSinceEpoch}'));
+    Finder inHeader(String text) => find.descendant(of: header, matching: find.textContaining(text));
+    // Actual: 30 (hotel share) + 11 + 22 = 63 CNY.
+    expect(inHeader('USD 6.30'), findsOneWidget);
+    expect(inHeader('USD 12.00'), findsOneWidget);
+    expect(inHeader('CNY'), findsNothing);
+    expect(find.text('CNY 22.00'), findsOneWidget);
+  });
+
   testWidgets('hidden renamed categories still appear in historical rows and chart', (tester) async {
     await seedDailyAllocationFixture();
     await repo.saveCategorySetting('t1', const CategorySetting(key: 'food', displayName: 'Meals', iconKey: 'shopping', hidden: true));

@@ -43,6 +43,14 @@ void main() {
     expect(controller.text, '20.3');
   });
 
+  test('small rates keep their significant digits instead of rounding to zero', () {
+    expect(formatRateForEntry(0.000050826), '0.000050826');
+    expect(formatRateForEntry(0.0057894), '0.0057894');
+    expect(formatRateForEntry(0.13971), '0.13971');
+    expect(formatRateForEntry(1 / (1 / 7.8)), '7.8');
+    expect(formatRateForEntry(20), '20');
+  });
+
   testWidgets('a user-typed value survives if the market rate is never accepted', (tester) async {
     final controller = TextEditingController();
     final service = LiveRateService(

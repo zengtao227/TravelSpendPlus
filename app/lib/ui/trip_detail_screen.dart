@@ -934,15 +934,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              l10n.dailyActualTotal(formatMoney(
-                                  group.totalFor(ExpenseStatus.actual))),
+                              l10n.dailyActualTotal(formatMoney(display(
+                                  group.totalFor(ExpenseStatus.actual)))),
                               textAlign: TextAlign.right,
                             ),
                             if (group.allocations.any((item) =>
                                 item.expense.status == ExpenseStatus.planned))
                               Text(
-                                l10n.dailyPlannedTotal(formatMoney(
-                                    group.totalFor(ExpenseStatus.planned))),
+                                l10n.dailyPlannedTotal(formatMoney(display(
+                                    group.totalFor(ExpenseStatus.planned)))),
                                 textAlign: TextAlign.right,
                               ),
                           ],

@@ -119,7 +119,8 @@ class _CategorySettingsScreenState extends State<CategorySettingsScreen> {
       builder: (_) => _CategoryEditorDialog(
         categoryKey: key,
         initialName: categoryLabel(context, key, settings: data.settings),
-        initialIconKey: setting?.iconKey,
+        initialIconKey:
+            setting?.iconKey ?? (isBuiltInExpenseCategoryKey(key) ? key : null),
         hidden: setting?.hidden ?? false,
         isDuplicate: (name) => _duplicateName(data, key, name),
       ),
@@ -411,12 +412,17 @@ class _CategoryEditorDialogState extends State<_CategoryEditorDialog> {
       setState(() => _error = l10n.errorDuplicateCategory);
       return;
     }
+    // A built-in left at its default name or icon stores neither, so the name
+    // keeps following the app language.
+    final builtIn = isBuiltInExpenseCategoryKey(widget.categoryKey);
+    final defaultName = builtIn && name == categoryLabel(context, widget.categoryKey);
+    final defaultIcon = builtIn && _iconKey == widget.categoryKey;
     Navigator.pop(
       context,
       CategorySetting(
         key: widget.categoryKey,
-        displayName: name,
-        iconKey: _iconKey,
+        displayName: defaultName ? null : name,
+        iconKey: defaultIcon ? null : _iconKey,
         hidden: widget.hidden,
       ),
     );

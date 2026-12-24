@@ -9,6 +9,7 @@ import 'package:travelspendplus/persistence/database.dart'
     hide Participant, Trip;
 import 'package:travelspendplus/persistence/trip_repository.dart';
 import 'package:travelspendplus/ui/category_settings_screen.dart';
+import 'package:travelspendplus/ui/formatting.dart';
 
 void main() {
   late AppDatabase db;
@@ -61,6 +62,38 @@ void main() {
     expect(setting.displayName, 'Meals');
     expect(setting.iconKey, 'shopping');
     expect(find.text('Meals'), findsOneWidget);
+  });
+
+  testWidgets('confirming an untouched built-in keeps its icon and translated name', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('editCategory-transport')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveCategorySettingsButton')));
+    await tester.pumpAndSettle();
+
+    final settings = await repo.getCategorySettings('t1');
+    expect(categoryIcon('transport', settings: settings), Icons.directions_bus);
+    // A stored name would stay English after switching the app language.
+    expect(settings.where((value) => value.displayName != null), isEmpty);
+  });
+
+  testWidgets('renaming a built-in category keeps its icon', (tester) async {
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('editCategory-food')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('categorySettingsNameField')), 'Meals');
+    await tester.tap(find.byKey(const Key('saveCategorySettingsButton')));
+    await tester.pumpAndSettle();
+
+    final settings = await repo.getCategorySettings('t1');
+    expect(settings.singleWhere((value) => value.key == 'food').displayName, 'Meals');
+    expect(categoryIcon('food', settings: settings), Icons.restaurant);
   });
 
   testWidgets('adds a custom category with a selected icon', (tester) async {
