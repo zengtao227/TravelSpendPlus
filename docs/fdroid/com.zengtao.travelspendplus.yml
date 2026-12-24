@@ -14,9 +14,9 @@ Binaries:
   https://github.com/zengtao227/TravelSpendPlus/releases/download/v%v/TravelSpendPlus-%v+%c.apk
 
 Builds:
-  - versionName: 1.1.8
-    versionCode: 261
-    commit: ba20b140b59842349e0e0f5168006a1357b907d1
+  - versionName: 1.1.9
+    versionCode: 271
+    commit: 63cea9508040826eba25dbff056d535fcd8704c6
     subdir: app
     output: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
     srclibs:
@@ -40,9 +40,9 @@ Builds:
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter build apk --release --split-per-abi
 
-  - versionName: 1.1.8
-    versionCode: 262
-    commit: ba20b140b59842349e0e0f5168006a1357b907d1
+  - versionName: 1.1.9
+    versionCode: 272
+    commit: 63cea9508040826eba25dbff056d535fcd8704c6
     subdir: app
     output: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
     srclibs:
@@ -66,9 +66,9 @@ Builds:
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter build apk --release --split-per-abi
 
-  - versionName: 1.1.8
-    versionCode: 263
-    commit: ba20b140b59842349e0e0f5168006a1357b907d1
+  - versionName: 1.1.9
+    versionCode: 273
+    commit: 63cea9508040826eba25dbff056d535fcd8704c6
     subdir: app
     output: build/app/outputs/flutter-apk/app-x86_64-release.apk
     srclibs:
@@ -101,5 +101,5 @@ VercodeOperation:
   - '%c * 10 + 2'
   - '%c * 10 + 3'
 UpdateCheckData: app/pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
-CurrentVersion: 1.1.8
-CurrentVersionCode: 263
+CurrentVersion: 1.1.9
+CurrentVersionCode: 273

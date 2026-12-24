@@ -15,35 +15,24 @@
 - The [MR pipeline in the fork](https://gitlab.com/zengtao227/fdroiddata/-/pipelines/3097312554) passed all 9 jobs. Maintainer `linsui` then rebased the submission to upstream `92d859d203813062cd78b0a9700db12d3f619b23`, making the new MR head `be8e3d725cd44d9e03e9f4ad0f8f53864905fed8`. The recipe at that head is byte-for-byte identical to the validated fork candidate. The MR still adds one metadata file.
 - The [pipeline in the official F-Droid project](https://gitlab.com/fdroid/fdroiddata/-/pipelines/3097542009) passed all 9 jobs at 14:53 CET. Official traces confirm three binary matches with the allowed developer signer. The only reports over informational severity were three instances of `android.permission.INTERNET`. Updated the MR description to link that pipeline and explain the optional Frankfurter exchange-rate lookup and manual offline entry.
 
-## In Progress: 1.1.9 (stopped 2026-12-24, usage limit)
-
-The owner approved fixing the three issues in fearmikey's !44806 comment (note 4568436420) plus the same-kind ones, then releasing 1.1.9.
-
-- Done: fixes and version bump are on GitHub and GitLab `main` at `63cea9508040826eba25dbff056d535fcd8704c6`. `flutter analyze` is clean and all 324 tests passed.
-- Done: `releases/1.1.9/TravelSpendPlus-1.1.9-legacy-update-4112.apk` is signed. It installed over 4102 on the emulator, kept the trip and shows v1.1.9+27.
-- Not checked: the four fixes in the running app on the emulator.
-- Started, result not seen: the NAS build in `~/travelspend-fdroid-119` (container `travelspend-fdroid-119`; `build.log`, `gates.log`, `out/`). `final.yml` there is the 1.1.9 recipe for codes 271, 272, 273 at the commit above.
-- Not done: sign the three APKs and run `verify_apks`, tag `v1.1.9` on `63cea95`, GitHub release, update the !44806 recipe and description, fork pipeline, reply to fearmikey, update `docs/fdroid` and `releases/README.md`, remove the NAS directory and container.
-- linsui wrote on 2026-12-23 that the MR is mostly ready, testing will take a long time, and new versions should be updated in this MR.
-- Categories already saved with the label icon are not migrated. Their icon must be picked again once.
-
 ## Current State
 
-- [GitHub release v1.1.8](https://github.com/zengtao227/TravelSpendPlus/releases/tag/v1.1.8) was published on 2026-12-23. The tag resolves to `ba20b140b59842349e0e0f5168006a1357b907d1` on GitHub and GitLab. All 319 tests passed. The APKs were built with the F-Droid Linux image and signed with the existing public key.
-- [!44806](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/44806) is open. Its recipe was updated from 1.1.7 to 1.1.8 (codes 261, 262, 263) at head `9dc5c00cc0c401f4216dcd554218402ff1964a47`. The [fork pipeline](https://gitlab.com/zengtao227/fdroiddata/-/pipelines/3240380720) passed all 9 jobs, with three reproducible-build matches.
-- The `waiting-on-response` label was still set. The November update never answered linsui's 2026-09-15 request in the discussion. A reply was posted there on 2026-12-23. The author can't merge upstream.
-- The F-Droid catalog still returns HTTP 404 for `com.zengtao.travelspendplus` (checked 2026-12-23).
+- [GitHub release v1.1.9](https://github.com/zengtao227/TravelSpendPlus/releases/tag/v1.1.9) was published on 2026-12-24. The tag resolves to `63cea9508040826eba25dbff056d535fcd8704c6` on GitHub and GitLab. All 324 tests passed and the fixes were checked in the app on an emulator. The APKs were built with the F-Droid Linux image and signed with the existing public key.
+- 1.1.9 fixes the three issues in fearmikey's !44806 comment (note 4568436420) plus the same-kind ones: frozen category names and market rates cut to four decimals. Categories already saved with the label icon are not migrated. Their icon must be picked again once.
+- [!44806](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/44806) is open. Its recipe is at 1.1.9 (codes 271, 272, 273), head `ab8ac7c7611f1e1e12ca190e25a56ebbf52ff6b9`. The [fork pipeline](https://gitlab.com/zengtao227/fdroiddata/-/pipelines/3243945398) passed all 9 jobs, with three reproducible-build matches.
+- linsui wrote on 2026-12-23 that the MR is mostly ready, testing will take a long time, and new versions should be updated in this MR. The author can't merge upstream.
+- The F-Droid catalog still returns HTTP 404 for `com.zengtao.travelspendplus` (checked 2026-12-24).
 - Daily budget rule, decided 2026-12-23: remaining budget divided by days left including today. Today's spending counts immediately.
 
 ## Next Steps
 
 1. Wait for the F-Droid maintainers. Answer review comments in the discussion, not only in the description.
 2. After the merge, verify the official catalog and APK. Only then use the F-Droid package URL as the app's download link.
-3. Install `releases/1.1.8/TravelSpendPlus-1.1.8-legacy-update-4102.apk` over the old app on the owner's phone. The public APKs use a different signature and can't update it.
+3. Install `releases/1.1.9/TravelSpendPlus-1.1.9-legacy-update-4112.apk` over the old app on the owner's phone. The public APKs use a different signature and can't update it.
 
 ## Key Decisions
 
-- Keep the public signing identity and reserve the existing `v1.1.6` tag and release assets. Version codes are `base*10+1..3`; `v1.1.8` uses `261`, `262` and `263`.
+- Keep the public signing identity and reserve the existing `v1.1.6` tag and release assets. Version codes are `base*10+1..3`; `v1.1.9` uses `271`, `272` and `273`.
 - Use the standard F-Droid source directory to keep the Flutter native build paths stable. Each recipe block builds the same set of targets and chooses the output for its specified architecture.
 - GitHub is canonical. The application mirror is updated by its existing workflow. The original MR branch carries only the app's F-Droid metadata.
 
